@@ -50,7 +50,7 @@ export async function cancelInfoJob(jobId) {
     return data;
 }
 
-export async function createScreenshotJob(path, variant, subtitleMode, hdrProcessor, sizeMode, count, mode, proxyURL = "", pixhostDomain = "", timestamps = []) {
+export async function createScreenshotJob(path, variant, subtitleMode, hdrProcessor, sizeMode, count, mode, proxyURL = "", pixhostDomain = "", timestamps = [], contactSheet = true) {
     const response = await postForm("/api/screenshot-jobs", {
         path,
         mode,
@@ -59,6 +59,7 @@ export async function createScreenshotJob(path, variant, subtitleMode, hdrProces
         hdr_processor: hdrProcessor,
         size_mode: sizeMode,
         count,
+        contact_sheet: contactSheet ? "1" : "0",
         proxy_url: proxyURL,
         pixhost_domain: pixhostDomain,
         timestamp: Array.isArray(timestamps) ? timestamps : [],

@@ -39,6 +39,7 @@ type screenshotJob struct {
 	hdrProcessor    string
 	sizeMode        string
 	count           int
+	contactSheet bool
 	proxyURL        string
 	pixhostDomain   string
 	timestamps      []string
@@ -80,6 +81,7 @@ func createScreenshotJob(request screenshotRequest) (*screenshotJob, error) {
 		hdrProcessor:  request.HDRProcessor,
 		sizeMode:      request.SizeMode,
 		count:         request.Count,
+		contactSheet:  request.ContactSheet,
 		proxyURL:      request.ProxyURL,
 		pixhostDomain: request.PixhostDomain,
 		timestamps:    append([]string(nil), request.Timestamps...),

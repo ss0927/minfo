@@ -61,6 +61,7 @@ func (j *screenshotJob) run() {
 				j.hdrProcessor,
 				j.sizeMode,
 				j.timestamps,
+				j.contactSheet,
 				uploadOptions,
 				j.logger.LogLine,
 				onItem,
@@ -75,6 +76,7 @@ func (j *screenshotJob) run() {
 				j.hdrProcessor,
 				j.sizeMode,
 				j.count,
+				j.contactSheet,
 				uploadOptions,
 				j.logger.LogLine,
 				onItem,
@@ -86,7 +88,7 @@ func (j *screenshotJob) run() {
 		}
 		j.succeed(result.Output, "", buildTransportImageLinkItems(result.Items), result.LossyPNGFiles, result.LossyPNGIndexes)
 	default:
-		downloadURL, _, err := prepareScreenshotZipDownload(ctx, j.inputPath, tempDir, j.variant, j.subtitleMode, j.hdrProcessor, j.sizeMode, j.count, j.logger.LogLine)
+		downloadURL, _, err := prepareScreenshotZipDownload(ctx, j.inputPath, tempDir, j.variant, j.subtitleMode, j.hdrProcessor, j.sizeMode, j.count, j.contactSheet, j.logger.LogLine)
 		if err != nil {
 			j.fail(err)
 			return

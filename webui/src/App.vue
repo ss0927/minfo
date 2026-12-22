@@ -86,10 +86,17 @@
                                 max="10"
                                 step="1"
                                 :disabled="busy"
-                                :value="screenshotCount"
+                                :value="screenshotCountText"
                                 @input="handleScreenshotCountInput"
                                 @blur="handleScreenshotCountBlur"
                             />
+                        </div>
+                        <div class="field">
+                            <label class="field-label-muted">附带合图</label>
+                            <label class="contact-sheet-toggle">
+                                <input type="checkbox" v-model="contactSheet" :disabled="busy" />
+                                <span>下载截图 / 图床链接时附带 20 格合图</span>
+                            </label>
                         </div>
                         <div class="field">
                             <label class="field-label-muted">Pixhost 域名</label>
@@ -209,6 +216,8 @@ const screenshotSubtitleMode = ref(persistedState.screenshotSubtitleMode);
 const screenshotHDRProcessor = ref(persistedState.screenshotHDRProcessor);
 const screenshotSizeMode = ref(persistedState.screenshotSizeMode);
 const screenshotCount = ref(persistedState.screenshotCount);
+const screenshotCountText = ref(`${persistedState.screenshotCount}`);
+const contactSheet = ref(persistedState.contactSheet !== false);
 const pixhostDomain = ref(persistedState.pixhostDomain);
 const uploadProxyURL = ref(persistedState.uploadProxyURL);
 const bdinfoMode = ref(persistedState.bdinfoMode);
@@ -229,6 +238,7 @@ const mediaActions = useMediaActions(
     pixhostDomain,
     uploadProxyURL,
     pathBrowser.hasInput,
+    contactSheet,
 );
 
 const clampScreenshotCount = (value) => {
@@ -240,16 +250,18 @@ const clampScreenshotCount = (value) => {
 };
 
 const handleScreenshotCountInput = (event) => {
-    const nextValue = clampScreenshotCount(event?.target?.value);
-    screenshotCount.value = nextValue;
-    if (event?.target) {
-        event.target.value = `${nextValue}`;
+    // 输入过程中不钳制，允许自由编辑（清空、改数字），失焦时再规范化。
+    screenshotCountText.value = event?.target?.value ?? "";
+    const parsed = Number.parseInt(screenshotCountText.value.trim(), 10);
+    if (Number.isFinite(parsed)) {
+        screenshotCount.value = Math.min(10, Math.max(1, parsed));
     }
 };
 
 const handleScreenshotCountBlur = (event) => {
     const nextValue = clampScreenshotCount(event?.target?.value || screenshotCount.value);
     screenshotCount.value = nextValue;
+    screenshotCountText.value = `${nextValue}`;
     if (event?.target) {
         event.target.value = `${nextValue}`;
     }
@@ -345,8 +357,8 @@ const handleTorrentSubmit = async (options) => {
 };
 
 watch(
-    [path, browserDir, screenshotVariant, screenshotSubtitleMode, screenshotHDRProcessor, screenshotSizeMode, screenshotCount, pixhostDomain, uploadProxyURL, configExpanded, bdinfoMode, torrentOptions],
-    ([nextPath, nextBrowserDir, nextVariant, nextSubtitleMode, nextHDRProcessor, nextSizeMode, nextScreenshotCount, nextPixhostDomain, nextUploadProxyURL, nextConfigExpanded, nextBDInfoMode, nextTorrentOptions]) => {
+    [path, browserDir, screenshotVariant, screenshotSubtitleMode, screenshotHDRProcessor, screenshotSizeMode, screenshotCount, contactSheet, pixhostDomain, uploadProxyURL, configExpanded, bdinfoMode, torrentOptions],
+    ([nextPath, nextBrowserDir, nextVariant, nextSubtitleMode, nextHDRProcessor, nextSizeMode, nextScreenshotCount, nextContactSheet, nextPixhostDomain, nextUploadProxyURL, nextConfigExpanded, nextBDInfoMode, nextTorrentOptions]) => {
         saveAppState({
             path: nextPath,
             browserDir: nextBrowserDir,
@@ -355,6 +367,7 @@ watch(
             screenshotHDRProcessor: nextHDRProcessor,
             screenshotSizeMode: nextSizeMode,
             screenshotCount: nextScreenshotCount,
+            contactSheet: nextContactSheet,
             pixhostDomain: nextPixhostDomain,
             uploadProxyURL: nextUploadProxyURL,
             configExpanded: nextConfigExpanded,
@@ -438,6 +451,20 @@ watch(
     outline-offset: 2px;
 }
 
+.contact-sheet-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    font-size: 0.92rem;
+    cursor: pointer;
+}
+.contact-sheet-toggle input {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
 .config-section-title {
     font-size: 1.02rem;
     font-weight: 700;

@@ -24,6 +24,7 @@ type screenshotRequest struct {
 	HDRProcessor  string
 	SizeMode      string
 	Count         int
+	ContactSheet  bool
 	ProxyURL      string
 	PixhostDomain string
 	Timestamps    []string
@@ -69,6 +70,7 @@ func parseScreenshotFormRequest(r *http.Request) (screenshotRequest, error) {
 
 	return screenshotRequest{
 		Mode:          screenshot.NormalizeMode(r.FormValue("mode")),
+		ContactSheet:  parseContactSheetFlag(r.FormValue("contact_sheet")),
 		InputPath:     inputPath,
 		Cleanup:       cleanup,
 		Variant:       options.Variant,
@@ -179,4 +181,14 @@ func normalizePixhostDomain(value string) (string, error) {
 		return "", fmt.Errorf("Pixhost 域名不支持: %s", trimmed)
 	}
 	return domain, nil
+}
+
+// parseContactSheetFlag 解析是否附带合图；未传时默认附带（兼容旧客户端）。
+func parseContactSheetFlag(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "0", "false", "off", "no":
+		return false
+	default:
+		return true
+	}
 }

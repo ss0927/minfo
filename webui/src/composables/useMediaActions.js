@@ -15,7 +15,7 @@ import {
 import { clearActiveTask, loadActiveTask, saveActiveTask } from "../utils/storage";
 import { buildBBCodeText, buildCopyText, buildLinkText, copyText, extractDirectLinks, mergeOutputLinks } from "../utils/output";
 
-export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode, screenshotHDRProcessor, screenshotSizeMode, screenshotCount, pixhostDomain, uploadProxyURL, hasInput) {
+export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode, screenshotHDRProcessor, screenshotSizeMode, screenshotCount, pixhostDomain, uploadProxyURL, hasInput, contactSheet) {
     const outputText = ref("");
     const linkItems = ref([]);
     const downloadingOriginalIds = ref([]);
@@ -344,7 +344,7 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
 
             let trackedTask = baseTask;
             if (jobId === "") {
-                const job = await createScreenshotJob(path.value.trim(), screenshotVariant.value, screenshotSubtitleMode.value, screenshotHDRProcessor.value, screenshotSizeMode.value, screenshotCount.value, "zip");
+                const job = await createScreenshotJob(path.value.trim(), screenshotVariant.value, screenshotSubtitleMode.value, screenshotHDRProcessor.value, screenshotSizeMode.value, screenshotCount.value, "zip", "", "", [], contactSheet.value);
                 applyDownloadProgress(job.status, job.progress);
                 trackedTask = {
                     ...baseTask,
@@ -419,6 +419,7 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
                     uploadProxyURL.value.trim(),
                     pixhostDomain.value,
                     requestedTimestamps,
+                    contactSheet.value,
                 );
                 applyLinkProgress(action, job.status, job.progress);
                 trackedTask = {

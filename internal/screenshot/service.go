@@ -22,13 +22,13 @@ func RunScreenshots(ctx context.Context, inputPath, outputDir, variant, subtitle
 
 // RunScreenshotsWithLogs 执行截图流程并返回文件列表与完整日志。
 func RunScreenshotsWithLogs(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int) (ScreenshotsResult, error) {
-	return RunScreenshotsWithLiveLogs(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, nil)
+	return RunScreenshotsWithLiveLogs(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, true, nil)
 }
 
 // RunScreenshotsWithLiveLogs 会执行截图流程，并把实时日志通过回调逐行暴露给调用方。
-func RunScreenshotsWithLiveLogs(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, onLog LogHandler) (ScreenshotsResult, error) {
+func RunScreenshotsWithLiveLogs(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, contactSheet bool, onLog LogHandler) (ScreenshotsResult, error) {
 	result, err := runEngineScreenshotsWithLiveLogs(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, false, onLog)
-	if err == nil {
+	if err == nil && contactSheet {
 		appendContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, &result, onLog)
 	}
 	return result, err
@@ -59,33 +59,37 @@ func RunUploadWithLiveLogs(ctx context.Context, inputPath, outputDir, variant, s
 }
 
 // RunUploadWithLiveLogsWithOptions 会按指定上传选项执行截图加上传流程。
-func RunUploadWithLiveLogsWithOptions(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, options UploadOptions, onLog LogHandler) (UploadResult, error) {
-	return RunUploadWithLiveEventsWithOptions(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, options, onLog, nil)
+func RunUploadWithLiveLogsWithOptions(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, contactSheet bool, options UploadOptions, onLog LogHandler) (UploadResult, error) {
+	return RunUploadWithLiveEventsWithOptions(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, contactSheet, options, onLog, nil)
 }
 
 // RunUploadWithLiveEvents 会执行截图加上传流程，并把实时日志和已完成图片逐步暴露给调用方。
 func RunUploadWithLiveEvents(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, onLog LogHandler, onItem UploadItemHandler) (UploadResult, error) {
-	return RunUploadWithLiveEventsWithOptions(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, UploadOptions{}, onLog, onItem)
+	return RunUploadWithLiveEventsWithOptions(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, true, UploadOptions{}, onLog, onItem)
 }
 
 // RunUploadWithLiveEventsWithOptions 会按指定上传选项执行截图加上传流程，并逐步暴露实时事件。
-func RunUploadWithLiveEventsWithOptions(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, options UploadOptions, onLog LogHandler, onItem UploadItemHandler) (UploadResult, error) {
+func RunUploadWithLiveEventsWithOptions(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, contactSheet bool, options UploadOptions, onLog LogHandler, onItem UploadItemHandler) (UploadResult, error) {
 	screenshotResult, err := runEngineScreenshotsWithLiveLogs(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, true, onLog)
 	if err != nil {
 		return UploadResult{Logs: screenshotResult.Logs}, err
 	}
-	appendContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, &screenshotResult, onLog)
+	if contactSheet {
+		appendContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, &screenshotResult, onLog)
+	}
 
 	return uploadScreenshotResult(ctx, screenshotResult, options, onLog, onItem)
 }
 
 // RunUploadAtTimestampsWithLiveEventsWithOptions 会按指定时间点截图并上传。
-func RunUploadAtTimestampsWithLiveEventsWithOptions(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, timestamps []string, options UploadOptions, onLog LogHandler, onItem UploadItemHandler) (UploadResult, error) {
+func RunUploadAtTimestampsWithLiveEventsWithOptions(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, timestamps []string, contactSheet bool, options UploadOptions, onLog LogHandler, onItem UploadItemHandler) (UploadResult, error) {
 	screenshotResult, err := runEngineScreenshotsAtTimestampsWithLiveLogs(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, timestamps, true, onLog)
 	if err != nil {
 		return UploadResult{Logs: screenshotResult.Logs}, err
 	}
-	appendContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, &screenshotResult, onLog)
+	if contactSheet {
+		appendContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, &screenshotResult, onLog)
+	}
 
 	return uploadScreenshotResult(ctx, screenshotResult, options, onLog, onItem)
 }

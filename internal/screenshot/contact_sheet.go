@@ -27,6 +27,9 @@ const (
 
 // appendContactSheet 在截图结果后追加合图文件；失败只记日志，不影响主流程。
 func appendContactSheet(ctx context.Context, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode string, result *ScreenshotsResult, onLog LogHandler) {
+	if onLog != nil {
+		onLog("[合图] 开始生成 20 格缩略图合图（额外截取 20 帧）...")
+	}
 	sheet, err := generateContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, onLog)
 	if err != nil {
 		msg := "[合图] 生成失败，已跳过: " + err.Error()
@@ -66,8 +69,12 @@ func generateContactSheet(ctx context.Context, inputPath, outputDir, subtitleMod
 
 	// 用自带截图引擎截帧：HDR/DV 色调映射、字幕、SAR 处理与正常截图一致。
 	// 合图固定 JPG，避免 PNG 体积过大。
+	engineLog := onLog
+	if onLog != nil {
+		engineLog = func(line string) { onLog("[合图] " + line) }
+	}
 	engineResult, err := runEngineScreenshotsAtTimestampsWithLiveLogs(
-		ctx, inputPath, framesDir, VariantJPG, subtitleMode, hdrProcessor, sizeMode, timestamps, false, onLog,
+		ctx, inputPath, framesDir, VariantJPG, subtitleMode, hdrProcessor, sizeMode, timestamps, false, engineLog,
 	)
 	if err != nil {
 		return "", fmt.Errorf("引擎截帧失败: %w", err)
@@ -98,6 +105,9 @@ func generateContactSheet(ctx context.Context, inputPath, outputDir, subtitleMod
 		}
 	}
 
+	if onLog != nil {
+		onLog("[合图] 20 帧截取完成，正在拼接合图...")
+	}
 	rows := (len(frames) + contactSheetCols - 1) / contactSheetCols
 	sheetPath := filepath.Join(outputDir, contactSheetFileName)
 	tileArgs := []string{
