@@ -127,6 +127,7 @@
                     @download-shots="downloadShots"
                     @output-links="outputShotLinks"
                     @make-torrent="torrentDialogOpen = true"
+                    @contact-sheet="downloadContactSheet"
                     @stop-active="stopActiveTask"
                 />
             </div>
@@ -303,6 +304,37 @@ const {
     rerenderLossyLinkAsJPG,
     downloadLosslessOriginal,
 } = mediaActions;
+
+
+const contactSheetBusy = ref(false);
+const downloadContactSheet = async () => {
+    if (contactSheetBusy.value || !path.value) return;
+    contactSheetBusy.value = true;
+    try {
+        const form = new FormData();
+        form.append("path", path.value);
+        form.append("count", "20");
+        form.append("cols", "4");
+        const resp = await fetch("/api/contact-sheet", { method: "POST", body: form });
+        if (!resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            throw new Error(data.error || "合图生成失败");
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "contact-sheet.jpg";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err) {
+        window.alert(err.message || "合图生成失败");
+    } finally {
+        contactSheetBusy.value = false;
+    }
+};
 
 const handleTorrentSubmit = async (options) => {
     torrentOptions.value = options;

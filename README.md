@@ -1,5 +1,8 @@
 # minfo
 
+> **Fork 说明（ss0927/minfo）**：本仓库 Fork 自 [mirrorb/minfo](https://github.com/mirrorb/minfo)（MIT 许可证，保留原作者署名），新增 **20 格缩略图合图**功能：截图时用自带截图引擎额外均匀截取 20 帧（横 4 × 竖 5、原图尺寸拼接），合图 `contact-sheet.jpg` 与正常截图一起输出到 ZIP 和图床链接；操作区另有「生成合图」按钮可单独下载。镜像由 GitHub Actions 自动构建：`ghcr.io/ss0927/minfo:latest`（amd64/arm64）。
+
+
 `minfo` 是一个面向本地媒体资源的 Web 工具，支持生成 `MediaInfo`、`BDInfo`，以及截图和上传图床。
 
 ![minfo 截图](docs/images/screenshot.png)
@@ -53,14 +56,14 @@
 
 ## 部署方式
 
-直接使用已发布镜像 `ghcr.io/mirrorb/minfo:latest`。
+直接使用已发布镜像 `ghcr.io/ss0927/minfo:latest`。
 
 示例 `docker-compose.yml`：
 
 ```yaml
 services:
   minfo:
-    image: ghcr.io/mirrorb/minfo:latest
+    image: ghcr.io/ss0927/minfo:latest
     container_name: minfo
     privileged: true
     ports:

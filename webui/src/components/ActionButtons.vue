@@ -30,6 +30,12 @@
             </span>
             <span>{{ buildLabel("output-links", "生成图床链接") }}</span>
         </button>
+        <button class="action-btn" :disabled="props.busy || !props.hasInput" @click="$emit('contact-sheet')">
+            <span class="action-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z" /></svg>
+            </span>
+            <span>生成合图</span>
+        </button>
     </div>
 </template>
 
@@ -41,7 +47,7 @@ const props = defineProps({
     hasInput: { type: Boolean, required: true },
 });
 
-const emit = defineEmits(["mediainfo", "bdinfo", "download-shots", "output-links", "make-torrent", "stop-active"]);
+const emit = defineEmits(["mediainfo", "bdinfo", "download-shots", "output-links", "make-torrent", "stop-active", "contact-sheet"]);
 
 const isActive = (action) => props.busy && props.activeAction === action;
 

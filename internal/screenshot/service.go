@@ -27,7 +27,11 @@ func RunScreenshotsWithLogs(ctx context.Context, inputPath, outputDir, variant, 
 
 // RunScreenshotsWithLiveLogs 会执行截图流程，并把实时日志通过回调逐行暴露给调用方。
 func RunScreenshotsWithLiveLogs(ctx context.Context, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, onLog LogHandler) (ScreenshotsResult, error) {
-	return runEngineScreenshotsWithLiveLogs(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, false, onLog)
+	result, err := runEngineScreenshotsWithLiveLogs(ctx, inputPath, outputDir, variant, subtitleMode, hdrProcessor, sizeMode, count, false, onLog)
+	if err == nil {
+		appendContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, &result, onLog)
+	}
+	return result, err
 }
 
 // RunScreenshotsAtTimestampsWithLiveLogs 会按指定时间点执行截图流程。
@@ -70,6 +74,7 @@ func RunUploadWithLiveEventsWithOptions(ctx context.Context, inputPath, outputDi
 	if err != nil {
 		return UploadResult{Logs: screenshotResult.Logs}, err
 	}
+	appendContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, &screenshotResult, onLog)
 
 	return uploadScreenshotResult(ctx, screenshotResult, options, onLog, onItem)
 }
@@ -80,6 +85,7 @@ func RunUploadAtTimestampsWithLiveEventsWithOptions(ctx context.Context, inputPa
 	if err != nil {
 		return UploadResult{Logs: screenshotResult.Logs}, err
 	}
+	appendContactSheet(ctx, inputPath, outputDir, subtitleMode, hdrProcessor, sizeMode, &screenshotResult, onLog)
 
 	return uploadScreenshotResult(ctx, screenshotResult, options, onLog, onItem)
 }
