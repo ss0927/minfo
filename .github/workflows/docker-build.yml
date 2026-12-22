@@ -31,9 +31,12 @@ jobs:
         id: app_version
         shell: bash
         run: |
-          value="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            value="${GITHUB_REF_NAME#v}"
+          else
+            value="1.1.8-contact"
+          fi
           echo "value=$value" >> "$GITHUB_OUTPUT"
-
       - name: Log in to the Container registry
         uses: docker/login-action@v3
         with:
