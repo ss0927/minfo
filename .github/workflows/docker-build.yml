@@ -34,7 +34,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             value="${GITHUB_REF_NAME#v}"
           else
-            value="1.1.8-contact"
+            value="1.1.8-contact.2"
           fi
           echo "value=$value" >> "$GITHUB_OUTPUT"
       - name: Log in to the Container registry
