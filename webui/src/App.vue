@@ -159,6 +159,7 @@
             :status-message="statusMessage"
             :task-progress="taskProgress"
             @copy="copyOutputText"
+            @download="downloadOutputText"
             @clear="clearOutputText"
         />
 
@@ -309,6 +310,7 @@ const {
     clearOutputText,
     clearLinkItems,
     copyOutputText,
+    downloadOutputText,
     copyLinks,
     copyBBCode,
     copyLinkItem,

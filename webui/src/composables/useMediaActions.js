@@ -683,6 +683,25 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
         }
     };
 
+    const downloadOutputText = () => {
+        const text = outputText.value;
+        if (text.trim() === "") {
+            showNotice("没有可下载的内容。");
+            return;
+        }
+        const base = (path.value || "").trim().split("/").filter(Boolean).pop() || "minfo";
+        const name = base.replace(/\.[^.]+$/, "") + ".nfo";
+        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    };
+
     const copyLinks = async () => {
         const text = buildLinkText(linkItems.value);
         if (text.trim() === "") {
@@ -785,6 +804,7 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
         clearOutputText,
         clearLinkItems,
         copyOutputText,
+        downloadOutputText,
         copyLinks,
         copyBBCode,
         copyLinkItem,

@@ -65,14 +65,13 @@ func ContactSheetHandler(w http.ResponseWriter, r *http.Request) {
 		} else {
 			pos = start + (end-start)*float64(i)/float64(count-1)
 		}
-		out := filepath.Join(tmpDir, fmt.Sprintf("%02d.jpg", i+1))
+		out := filepath.Join(tmpDir, fmt.Sprintf("%02d.png", i+1))
 		args := []string{
 			"-hide_banner", "-loglevel", "error", "-y",
 			"-ss", strconv.FormatFloat(pos, 'f', 3, 64),
 			"-i", inputPath,
 			"-frames:v", "1",
-			"-vf", fmt.Sprintf("setsar=1,scale=%d:-2", thumbWidth),
-			"-q:v", "3",
+			"-vf", fmt.Sprintf("setsar=1,scale=%d:-2:flags=lanczos", thumbWidth),
 			out,
 		}
 		if outBytes, err := exec.CommandContext(ctx, "ffmpeg", args...).CombinedOutput(); err != nil {
@@ -86,10 +85,11 @@ func ContactSheetHandler(w http.ResponseWriter, r *http.Request) {
 	tileArgs := []string{
 		"-hide_banner", "-loglevel", "error", "-y",
 		"-framerate", "1",
-		"-i", filepath.Join(tmpDir, "%02d.jpg"),
-		"-vf", fmt.Sprintf("tile=%dx%d:padding=4:margin=4", cols, rows),
+		"-i", filepath.Join(tmpDir, "%02d.png"),
+		"-vf", fmt.Sprintf("tile=%dx%d:padding=4:margin=4,format=yuvj444p", cols, rows),
 		"-frames:v", "1",
-		"-q:v", "3",
+		"-pix_fmt", "yuvj444p",
+		"-q:v", "1",
 		sheetPath,
 	}
 	if outBytes, err := exec.CommandContext(ctx, "ffmpeg", tileArgs...).CombinedOutput(); err != nil {

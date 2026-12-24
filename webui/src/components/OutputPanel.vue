@@ -9,6 +9,13 @@
         <div class="output-body">
             <TaskProgressBar v-if="taskProgress" :progress="taskProgress" />
             <div v-if="outputText !== ''" class="output-text">
+                <button class="output-download-btn" type="button" @click="$emit('download')" aria-label="下载" title="下载">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M11 3h2v10.2l3.6-3.6L18 11l-6 6-6-6 1.4-1.4L11 13.2V3Z" />
+                        <path d="M5 19h14v2H5v-2Z" />
+                    </svg>
+                    <span>下载</span>
+                </button>
                 <button class="output-copy-btn" type="button" @click="$emit('copy')" :aria-label="copyOutputLabel" :title="copyOutputLabel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M8 3.5h9.5V16H8V3.5Zm2 2V14h5.5V5.5H10Z" />
@@ -36,7 +43,7 @@ defineProps({
     taskProgress: { type: Object, default: null },
 });
 
-defineEmits(["copy", "clear"]);
+defineEmits(["copy", "clear", "download"]);
 </script>
 
 <style scoped>
@@ -92,6 +99,41 @@ defineEmits(["copy", "clear"]);
 
 .output-text {
     position: relative;
+}
+
+.output-download-btn {
+    position: absolute;
+    top: 10px;
+    right: 96px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: auto;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    padding: 7px 10px;
+    background: rgba(255, 255, 255, 0.09);
+    color: rgba(255, 255, 255, 0.82);
+    box-shadow: none;
+    backdrop-filter: blur(8px);
+}
+
+.output-download-btn svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+}
+
+.output-download-btn span {
+    font-size: 0.78rem;
+}
+
+.output-download-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    transform: none;
 }
 
 .output-copy-btn {

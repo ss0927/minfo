@@ -74,7 +74,7 @@ func generateContactSheet(ctx context.Context, inputPath, outputDir, subtitleMod
 		engineLog = func(line string) { onLog("[合图] " + line) }
 	}
 	engineResult, err := runEngineScreenshotsAtTimestampsWithLiveLogs(
-		ctx, inputPath, framesDir, VariantJPG, subtitleMode, hdrProcessor, sizeMode, timestamps, false, engineLog,
+		ctx, inputPath, framesDir, VariantPNG, subtitleMode, hdrProcessor, sizeMode, timestamps, false, engineLog,
 	)
 	if err != nil {
 		return "", fmt.Errorf("引擎截帧失败: %w", err)
@@ -92,12 +92,11 @@ func generateContactSheet(ctx context.Context, inputPath, outputDir, subtitleMod
 	}
 	defer os.RemoveAll(seqDir)
 	for i, frame := range frames {
-		out := filepath.Join(seqDir, fmt.Sprintf("%02d.jpg", i+1))
+		out := filepath.Join(seqDir, fmt.Sprintf("%02d.png", i+1))
 		args := []string{
 			"-hide_banner", "-loglevel", "error", "-y",
 			"-i", frame,
-			"-vf", fmt.Sprintf("scale=%d:-2", contactSheetThumbW),
-			"-q:v", "1",
+			"-vf", fmt.Sprintf("scale=%d:-2:flags=lanczos", contactSheetThumbW),
 			out,
 		}
 		if outBytes, err := exec.CommandContext(ctx, "ffmpeg", args...).CombinedOutput(); err != nil {
@@ -113,9 +112,10 @@ func generateContactSheet(ctx context.Context, inputPath, outputDir, subtitleMod
 	tileArgs := []string{
 		"-hide_banner", "-loglevel", "error", "-y",
 		"-framerate", "1",
-		"-i", filepath.Join(seqDir, "%02d.jpg"),
-		"-vf", fmt.Sprintf("tile=%dx%d:padding=4:margin=4", contactSheetCols, rows),
+		"-i", filepath.Join(seqDir, "%02d.png"),
+		"-vf", fmt.Sprintf("tile=%dx%d:padding=4:margin=4,format=yuvj444p", contactSheetCols, rows),
 		"-frames:v", "1",
+		"-pix_fmt", "yuvj444p",
 		"-q:v", "1",
 		sheetPath,
 	}
