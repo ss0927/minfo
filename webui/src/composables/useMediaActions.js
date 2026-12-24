@@ -691,7 +691,7 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
         }
         const base = (path.value || "").trim().split("/").filter(Boolean).pop() || "minfo";
         const name = base.replace(/\.[^.]+$/, "") + ".nfo";
-        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const blob = new Blob([text], { type: "application/octet-stream" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;

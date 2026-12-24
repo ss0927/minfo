@@ -104,7 +104,7 @@ defineEmits(["copy", "clear", "download"]);
 .output-download-btn {
     position: absolute;
     top: 10px;
-    right: 96px;
+    right: 118px;
     z-index: 2;
     display: inline-flex;
     align-items: center;
