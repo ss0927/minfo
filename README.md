@@ -2,11 +2,23 @@
 
 `minfo` 是一个面向本地媒体资源的 Web 工具，支持生成 `MediaInfo`、`BDInfo`，以及截图、缩略图合图和上传图床。
 
-![minfo 截图](docs/images/screenshot.png)
+![minfo 主界面](docs/images/ui-main.png)
 
 > 本仓库 Fork 自 [mirrorb/minfo](https://github.com/mirrorb/minfo)（MIT 许可证，保留原作者署名），在原项目基础上新增了 **20 格缩略图合图、截图保留预览、查看上次结果、熄屏恢复**等功能（见下文「相比原版增加了什么」）。镜像由 GitHub Actions 自动构建（推送 `master` 或打版本标签触发）：`ghcr.io/ss0927/minfo:latest`（amd64 / arm64）。
 
 **版本号规则**：格式为 `上游版本-contact.小版本`，例如 `1.1.8-contact.2`。每批 Fork 改动小版本 +1；同步上游新版本后换成新的上游版本号，小版本重新从 `.1` 数。当前版本：`1.1.8-contact.2`。每次更新内容见 [更新日志](CHANGELOG.md)。
+
+## 界面预览
+
+主界面：选择媒体、配置截图参数，操作栏一键生成（见上方截图）。
+
+MediaInfo 输出，可复制或一键下载为 `.nfo` 文件：
+
+![MediaInfo 输出](docs/images/ui-mediainfo.png)
+
+下载截图完成后的预览区：单张截图与 20 格合图保留 1 小时，可预览、单张或整包下载，并显示文件大小：
+
+![截图预览与合图](docs/images/ui-preview.png)
 
 ## 支持功能
 
