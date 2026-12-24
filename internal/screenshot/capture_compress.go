@@ -15,6 +15,9 @@ import (
 
 // processPNG 仅在图床上传时允许有损压缩，直接下载始终保留无损像素。
 func (r *screenshotRunner) processPNG(path string) {
+	if r.skipPNGCompression {
+		return
+	}
 	if r.allowLossyPNG {
 		r.compressOversizedPNGIfNeeded(path)
 		return

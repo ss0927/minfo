@@ -126,9 +126,12 @@
                 </div>
                 <ActionButtons
                     :busy="busy"
+                    :contact-sheet-busy="contactSheetBusy"
                     :active-action="activeAction"
                     :stopping-action="stoppingAction"
                     :has-input="hasInput"
+                    :last-hints="lastTaskHints"
+                    @view-last="viewLastTaskResult"
                     @mediainfo="runInfo('/api/mediainfo', 'MediaInfo', {}, 'mediainfo')"
                     @bdinfo="runInfo('/api/bdinfo', 'BDInfo', { bdinfo_mode: bdinfoMode }, 'bdinfo')"
                     @download-shots="downloadShots"
@@ -163,6 +166,26 @@
             @clear="clearOutputText"
         />
 
+        <div v-if="downloadChoiceOpen" class="result-choice-overlay" role="dialog" aria-modal="true">
+            <div class="result-choice-dialog">
+                <p>之前的截图还在（{{ resultFinishedLabel }}），查看还是重新截图？</p>
+                <div class="result-choice-actions">
+                    <button class="ghost output-toolbar-btn" type="button" @click="viewRetainedResult">查看</button>
+                    <button class="ghost output-toolbar-btn" type="button" @click="reshootRetainedResult">重新截图</button>
+                    <button class="ghost output-toolbar-btn" type="button" @click="cancelDownloadChoice">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <ResultPreviewPanel
+            v-if="showResultPanel"
+            :items="resultItems"
+            :zip-url="resultZipURL"
+            :finished-label="resultFinishedLabel"
+            :expired="resultExpired"
+            @clear="clearScreenshotResultPanel"
+        />
+
         <ImageLinksPanel
             v-if="showImageLinksPanel"
             :busy="busy"
@@ -189,7 +212,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import ActionButtons from "./components/ActionButtons.vue";
 import AppHeader from "./components/AppHeader.vue";
 import BDInfoOutputPicker from "./components/BDInfoOutputPicker.vue";
@@ -197,6 +220,7 @@ import ImageLinksPanel from "./components/ImageLinksPanel.vue";
 import NoticeToast from "./components/NoticeToast.vue";
 import OutputPanel from "./components/OutputPanel.vue";
 import PathBrowser from "./components/PathBrowser.vue";
+import ResultPreviewPanel from "./components/ResultPreviewPanel.vue";
 import PixhostDomainPicker from "./components/PixhostDomainPicker.vue";
 import ScreenshotHDRProcessorPicker from "./components/ScreenshotHDRProcessorPicker.vue";
 import ScreenshotSizeModePicker from "./components/ScreenshotSizeModePicker.vue";
@@ -207,7 +231,7 @@ import { useMediaActions } from "./composables/useMediaActions";
 import { usePathBrowser } from "./composables/usePathBrowser";
 import { loadAppState, saveAppState } from "./utils/storage";
 
-const repoUrl = "https://github.com/mirrorb/minfo";
+const repoUrl = "https://github.com/ss0927/minfo";
 const appVersion = `${import.meta.env.VITE_APP_VERSION || "dev"}`.trim() || "dev";
 const versionLabel = /^\d/.test(appVersion) ? `v${appVersion}` : appVersion;
 
@@ -301,6 +325,19 @@ const {
     statusMessage,
     showOutputPanel,
     showImageLinksPanel,
+    resultItems,
+    resultZipURL,
+    resultFinishedAt,
+    resultExpired,
+    showResultPanel,
+    hasRetainedResult,
+    downloadChoiceOpen,
+    viewRetainedResult,
+    reshootRetainedResult,
+    cancelDownloadChoice,
+    clearScreenshotResultPanel,
+    lastTaskHints,
+    viewLastTaskResult,
     runInfo,
     downloadShots,
     outputShotLinks,
@@ -320,9 +357,15 @@ const {
 } = mediaActions;
 
 
+const resultFinishedLabel = computed(() => {
+    if (!resultFinishedAt.value) return "";
+    return new Date(resultFinishedAt.value).toLocaleString("zh-CN", { hour12: false });
+});
+
 const contactSheetBusy = ref(false);
 const downloadContactSheet = async () => {
-    if (contactSheetBusy.value || !path.value) return;
+    // 与主任务互斥：截图/其他任务运行中不单独生成合图，反之亦然（按钮禁用见 ActionButtons）。
+    if (contactSheetBusy.value || busy.value || !path.value) return;
     contactSheetBusy.value = true;
     try {
         const form = new FormData();
@@ -338,7 +381,8 @@ const downloadContactSheet = async () => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "contact-sheet.jpg";
+        // 用服务端 Content-Disposition 的带视频名文件名，解析不到才退回默认名。
+        a.download = contactSheetFilename(resp.headers.get("Content-Disposition")) || "contact-sheet.jpg";
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -348,6 +392,20 @@ const downloadContactSheet = async () => {
     } finally {
         contactSheetBusy.value = false;
     }
+};
+
+const contactSheetFilename = (disposition) => {
+    if (!disposition) return "";
+    const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    if (utf8) {
+        try {
+            return decodeURIComponent(utf8[1].trim());
+        } catch {
+            return utf8[1].trim();
+        }
+    }
+    const plain = disposition.match(/filename="?([^";]+)"?/i);
+    return plain ? plain[1].trim() : "";
 };
 
 const handleTorrentSubmit = async (options) => {
@@ -653,5 +711,40 @@ watch(
     .config-grid {
         grid-template-columns: 1fr;
     }
+}
+.result-hint-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border: 1px solid rgba(33, 50, 60, 0.07);
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+}
+
+.result-choice-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    background: rgba(20, 28, 32, 0.45);
+}
+
+.result-choice-dialog {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 24px;
+    max-width: min(420px, 90vw);
+    box-shadow: var(--shadow);
+}
+
+.result-choice-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 16px;
 }
 </style>

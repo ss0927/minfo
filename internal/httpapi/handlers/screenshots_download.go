@@ -52,23 +52,23 @@ func shouldPrepareDownload(r *http.Request) bool {
 }
 
 // prepareScreenshotZipDownload 生成截图压缩包并保存到临时下载缓存，返回可复用的下载地址。
-func prepareScreenshotZipDownload(ctx context.Context, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, contactSheet bool, onLog screenshot.LogHandler) (string, string, error) {
-	zipBytes, logs, err := generateScreenshotZip(ctx, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode, count, contactSheet, onLog)
+func prepareScreenshotZipDownload(ctx context.Context, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, contactSheet bool, onLog screenshot.LogHandler) (string, []string, string, error) {
+	zipBytes, files, logs, err := generateScreenshotZip(ctx, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode, count, contactSheet, onLog)
 	if err != nil {
-		return "", logs, err
+		return "", nil, logs, err
 	}
 
 	screenshotprogress.EmitStepLog(onLog, "整理", 4, 4, "正在写入下载缓存。")
 	token, err := screenshotdelivery.SavePreparedDownload(zipBytes)
 	if err != nil {
-		return "", logs, err
+		return "", nil, logs, err
 	}
-	return "/api/screenshots?token=" + token, logs, nil
+	return "/api/screenshots?token=" + token, files, logs, nil
 }
 
 // writeScreenshotZipResponse 生成截图压缩包并直接以附件形式写回响应。
 func writeScreenshotZipResponse(ctx context.Context, w http.ResponseWriter, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, contactSheet bool) error {
-	zipBytes, _, err := generateScreenshotZip(ctx, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode, count, contactSheet, nil)
+	zipBytes, _, _, err := generateScreenshotZip(ctx, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode, count, contactSheet, nil)
 	if err != nil {
 		return err
 	}

@@ -19,7 +19,7 @@ const (
 	screenshotJobStatusSucceeded = "succeeded"
 	screenshotJobStatusFailed    = "failed"
 	screenshotJobStatusCanceled  = "canceled"
-	screenshotJobTTL             = 30 * time.Minute
+	screenshotJobTTL             = 65 * time.Minute // 覆盖结果保留 1 小时
 )
 
 var screenshotJobs = struct {
@@ -50,6 +50,9 @@ type screenshotJob struct {
 	pngLossyFiles   []string
 	pngLossyIndexes []int
 	errMessage      string
+	resultDir       string
+	resultFiles     []string
+	resultExpiresAt time.Time
 	createdAt       time.Time
 	updatedAt       time.Time
 	completedAt     time.Time
@@ -126,6 +129,7 @@ func pruneScreenshotJobs(now time.Time) {
 			continue
 		}
 		delete(screenshotJobs.items, jobID)
+		go job.clearScreenshotResult()
 	}
 }
 

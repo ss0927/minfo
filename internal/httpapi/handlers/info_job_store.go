@@ -18,7 +18,7 @@ const (
 	infoJobStatusSucceeded = "succeeded"
 	infoJobStatusFailed    = "failed"
 	infoJobStatusCanceled  = "canceled"
-	infoJobTTL             = 30 * time.Minute
+	infoJobTTL             = 65 * time.Minute // 覆盖结果保留 1 小时
 )
 
 var infoJobs = struct {

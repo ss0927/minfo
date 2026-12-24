@@ -26,6 +26,12 @@ func (j *torrentJob) run() {
 		}
 	}()
 
+	if !acquireJobSlot(j.taskContext) {
+		j.finishCanceled()
+		return
+	}
+	defer releaseJobSlot()
+
 	if !j.beginRun() {
 		if j.isCancellationRequested() {
 			j.finishCanceled()

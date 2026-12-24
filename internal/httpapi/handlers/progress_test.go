@@ -92,7 +92,7 @@ func TestBuildInfoTaskProgressForBDInfoReportGeneration(t *testing.T) {
 }
 
 func TestBuildScreenshotTaskProgressForZipRunning(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 4, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 4, false, []transport.LogEntry{
 		{Message: "[信息] 容器起始偏移：0.000s | 影片总时长：01:45:20"},
 		{Message: "[信息] 截图: 请求 00:10:00.000 → 对齐 00:10:01.000 → 输出 00:10:01.000 -> 00_10_01.png"},
 		{Message: "[信息] 截图: 请求 00:30:00.000 → 对齐 00:30:01.000 → 输出 00:30:01.000 -> 00_30_01.png"},
@@ -113,7 +113,7 @@ func TestBuildScreenshotTaskProgressForZipRunning(t *testing.T) {
 }
 
 func TestBuildScreenshotTaskProgressForBootstrapMarker(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 4, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 4, false, []transport.LogEntry{
 		{Message: "[进度] 启动 3/3: 正在估算影片时长并生成随机截图时间点。"},
 	})
 
@@ -132,7 +132,7 @@ func TestBuildScreenshotTaskProgressForBootstrapMarker(t *testing.T) {
 }
 
 func TestBuildScreenshotTaskProgressForUploadRunning(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeLinks, screenshotJobStatusRunning, 4, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeLinks, screenshotJobStatusRunning, 4, false, []transport.LogEntry{
 		{Message: "[信息] 容器起始偏移：0.000s | 影片总时长：01:45:20"},
 		{Message: "===== 任务完成 ====="},
 		{Message: "开始处理 4 个文件..."},
@@ -155,7 +155,7 @@ func TestBuildScreenshotTaskProgressForUploadRunning(t *testing.T) {
 }
 
 func TestBuildScreenshotTaskProgressForSubtitleMarker(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, false, []transport.LogEntry{
 		{Message: "[进度] 字幕 2/3: 正在用 ffprobe 补充蓝光字幕元数据：playlist 00800。"},
 	})
 
@@ -174,7 +174,7 @@ func TestBuildScreenshotTaskProgressForSubtitleMarker(t *testing.T) {
 }
 
 func TestBuildScreenshotTaskProgressForSubtitlePercentMarkerUsesStepProgress(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, false, []transport.LogEntry{
 		{Message: "[进度] 字幕 3/3: 正在提取内封文字字幕。"},
 		{Message: "[进度] 字幕 50%: 正在提取内封文字字幕。 | frame=12 | speed=1.0x"},
 	})
@@ -200,7 +200,7 @@ func TestBuildScreenshotTaskProgressForSubtitlePercentMarkerUsesStepProgress(t *
 }
 
 func TestBuildScreenshotTaskProgressForSubtitlePercentMarkerUsesCurrentStepPosition(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, false, []transport.LogEntry{
 		{Message: "[进度] 字幕 1/3: 正在探测内封字幕轨。"},
 		{Message: "[进度] 字幕 50%: 正在探测内封字幕轨。 | 已耗时 10s"},
 	})
@@ -220,7 +220,7 @@ func TestBuildScreenshotTaskProgressForSubtitlePercentMarkerUsesCurrentStepPosit
 }
 
 func TestBuildScreenshotTaskProgressForDVDMediaInfoSubtitleMarker(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, false, []transport.LogEntry{
 		{Message: "[进度] 字幕 1/3: 正在读取 DVD MediaInfo 字幕元数据。"},
 	})
 
@@ -239,7 +239,7 @@ func TestBuildScreenshotTaskProgressForDVDMediaInfoSubtitleMarker(t *testing.T) 
 }
 
 func TestBuildScreenshotTaskProgressForPrepMarkerAfterSubtitle(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, false, []transport.LogEntry{
 		{Message: "[进度] 字幕 100%: 字幕准备完成。"},
 		{Message: "[进度] 准备 2/3: 正在检测 libplacebo / Vulkan 处理能力。"},
 	})
@@ -262,7 +262,7 @@ func TestBuildScreenshotTaskProgressForPrepMarkerAfterSubtitle(t *testing.T) {
 }
 
 func TestBuildScreenshotTaskProgressForRenderPercentMarker(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, false, []transport.LogEntry{
 		{Message: "[进度] 启动 3/3: 正在估算影片时长并生成随机截图时间点。"},
 		{Message: "[进度] 截图开始 1/1: 正在渲染第 1/1 张截图：00_10_01.png"},
 		{Message: "[进度] 渲染 48%: 正在渲染第 1/1 张截图：00_10_01.png | frame=0 | speed=0.7x"},
@@ -286,7 +286,7 @@ func TestBuildScreenshotTaskProgressForRenderPercentMarker(t *testing.T) {
 }
 
 func TestBuildScreenshotTaskProgressForAlignmentAndVisibilityMarker(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 4, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 4, false, []transport.LogEntry{
 		{Message: "[进度] 截图开始 1/4: 正在对齐第 1/4 张截图时间点..."},
 		{Message: "[进度] 截图开始 1/4: 正在校验 PGS 字幕是否可见..."},
 	})
@@ -309,7 +309,7 @@ func TestBuildScreenshotTaskProgressForAlignmentAndVisibilityMarker(t *testing.T
 }
 
 func TestBuildScreenshotTaskProgressForRenderPercentMarkerDoesNotRollbackOnReencode(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, false, []transport.LogEntry{
 		{Message: "[进度] 截图开始 1/1: 正在渲染第 1/1 张截图：00_10_01.png"},
 		{Message: "[进度] 渲染 92%: 正在渲染第 1/1 张截图：00_10_01.png | frame=1 | speed=1.4x"},
 		{Message: "[进度] 渲染 8%: 正在重拍第 1/1 张截图：00_10_01.png | frame=0 | speed=0.6x"},
@@ -330,7 +330,7 @@ func TestBuildScreenshotTaskProgressForRenderPercentMarkerDoesNotRollbackOnReenc
 }
 
 func TestBuildScreenshotTaskProgressForPackageMarker(t *testing.T) {
-	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, []transport.LogEntry{
+	progress := buildScreenshotTaskProgress(screenshot.ModeZip, screenshotJobStatusRunning, 1, false, []transport.LogEntry{
 		{Message: "[进度] 截图完成 1/1: 已完成第 1/1 张截图：00_10_01.png"},
 		{Message: "[进度] 整理 2/4: 正在压缩截图文件。"},
 	})

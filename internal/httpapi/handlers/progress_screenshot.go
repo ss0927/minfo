@@ -13,7 +13,7 @@ import (
 var screenshotUploadStartPattern = regexp.MustCompile(`^开始处理 (\d+) 个文件\.\.\.$`)
 
 // estimateScreenshotTaskRunningProgress 会根据截图模式和日志推导截图任务的运行进度。
-func estimateScreenshotTaskRunningProgress(mode string, count int, entries []transport.LogEntry) *transport.TaskProgress {
+func estimateScreenshotTaskRunningProgress(mode string, count int, contactSheet bool, entries []transport.LogEntry) *transport.TaskProgress {
 	requestedCount := screenshot.NormalizeCount(strconv.Itoa(count))
 	if requestedCount <= 0 {
 		requestedCount = 1
@@ -21,10 +21,10 @@ func estimateScreenshotTaskRunningProgress(mode string, count int, entries []tra
 
 	state := parseScreenshotProgressState(entries)
 	if mode == screenshot.ModeLinks {
-		if progress := estimateUploadProgressFromMarkers(requestedCount, state); progress != nil {
+		if progress := estimateUploadProgressFromMarkers(requestedCount, contactSheet, state); progress != nil {
 			return progress
 		}
-	} else if progress := estimateZipProgressFromMarkers(requestedCount, state); progress != nil {
+	} else if progress := estimateZipProgressFromMarkers(requestedCount, contactSheet, state); progress != nil {
 		return progress
 	}
 
@@ -61,9 +61,13 @@ func estimateScreenshotTaskRunningProgress(mode string, count int, entries []tra
 }
 
 // estimateZipProgressFromMarkers 会优先根据截图阶段标记估算压缩包模式进度。
-func estimateZipProgressFromMarkers(requestedCount int, state screenshotProgressState) *transport.TaskProgress {
+func estimateZipProgressFromMarkers(requestedCount int, contactSheet bool, state screenshotProgressState) *transport.TaskProgress {
 	hasSubtitle := state.subtitleMarker != nil
 	bootstrapFloor := bootstrapProgressPercent(state.bootstrapMarker)
+	if contactSheet && state.contactMarker != nil && (state.packageMarker == nil || state.contactMarker.stepOrder > state.packageMarker.stepOrder) {
+		return contactStageProgress(state.contactMarker, zipContactBase(hasSubtitle), zipContactWidth(hasSubtitle), bootstrapFloor)
+	}
+
 	if state.packageMarker != nil {
 		total := maxInt(state.packageMarker.total, 1)
 		effective := markerStepProgress(state.packageMarker, 0.15)
@@ -91,7 +95,7 @@ func estimateZipProgressFromMarkers(requestedCount int, state screenshotProgress
 			detail = "截图已生成，正在整理结果。"
 			current = total
 		}
-		percent := maxFloat(zipRenderBase(hasSubtitle)+scaledProgressFloat(effective, total, zipRenderWidth(hasSubtitle)), bootstrapFloor)
+		percent := maxFloat(zipRenderBase(hasSubtitle)+scaledProgressFloat(effective, total, zipRenderWidth(hasSubtitle, contactSheet)), bootstrapFloor)
 		return progressSnapshot(percent, "生成截图", detail, current, total, indeterminate)
 	}
 
@@ -115,7 +119,7 @@ func estimateZipProgressFromMarkers(requestedCount int, state screenshotProgress
 }
 
 // estimateUploadProgressFromMarkers 会优先根据截图阶段标记估算图床上传模式进度。
-func estimateUploadProgressFromMarkers(requestedCount int, state screenshotProgressState) *transport.TaskProgress {
+func estimateUploadProgressFromMarkers(requestedCount int, contactSheet bool, state screenshotProgressState) *transport.TaskProgress {
 	hasSubtitle := state.subtitleMarker != nil
 	bootstrapFloor := bootstrapProgressPercent(state.bootstrapMarker)
 	if state.uploadFinished {
@@ -130,6 +134,10 @@ func estimateUploadProgressFromMarkers(requestedCount int, state screenshotProgr
 		processed := clampInt(state.uploadProcessed, 0, state.uploadTotal)
 		percent := maxFloat(uploadStageBase()+scaledProgress(processed, state.uploadTotal, uploadStageWidth()), bootstrapFloor)
 		return progressSnapshot(percent, "上传图床", fmt.Sprintf("已处理 %d/%d 张截图上传。", processed, state.uploadTotal), processed, state.uploadTotal, false)
+	}
+
+	if contactSheet && state.contactMarker != nil {
+		return contactStageProgress(state.contactMarker, uploadContactBase(hasSubtitle), uploadContactWidth(hasSubtitle), bootstrapFloor)
 	}
 
 	if state.renderMarker != nil || state.captureStarted > 0 || state.captureCompleted > 0 {
@@ -152,7 +160,7 @@ func estimateUploadProgressFromMarkers(requestedCount int, state screenshotProgr
 			detail = "截图已生成，正在准备上传图床。"
 			current = total
 		}
-		percent := maxFloat(uploadRenderBase(hasSubtitle)+scaledProgressFloat(effective, total, uploadRenderWidth(hasSubtitle)), bootstrapFloor)
+		percent := maxFloat(uploadRenderBase(hasSubtitle)+scaledProgressFloat(effective, total, uploadRenderWidth(hasSubtitle, contactSheet)), bootstrapFloor)
 		return progressSnapshot(percent, "生成截图", detail, current, total, indeterminate)
 	}
 
@@ -214,7 +222,7 @@ func estimateUploadRunningProgress(requestedCount int, initFinished bool, captur
 	}
 
 	processed := clampInt(captureAttempts, 0, requestedCount)
-	percent := scaledProgress(processed, requestedCount, uploadRenderWidth(false))
+	percent := scaledProgress(processed, requestedCount, uploadRenderWidth(false, false))
 	return progressSnapshot(percent, "生成截图", fmt.Sprintf("已处理 %d/%d 个截图点。", processed, requestedCount), processed, requestedCount, false)
 }
 
@@ -231,12 +239,28 @@ func zipRenderBase(hasSubtitle bool) float64 {
 	return 0
 }
 
-// zipRenderWidth 会返回压缩包模式中渲染阶段的百分比宽度。
-func zipRenderWidth(hasSubtitle bool) int {
+// zipRenderWidth 会返回压缩包模式中渲染阶段的百分比宽度；勾选合图时给合图阶段留出区间。
+func zipRenderWidth(hasSubtitle, contactSheet bool) int {
+	if contactSheet {
+		if hasSubtitle {
+			return 30
+		}
+		return 55
+	}
 	if hasSubtitle {
 		return 55
 	}
 	return 90
+}
+
+// zipContactBase 会返回压缩包模式中合图阶段的起始百分比（渲染段结束处）。
+func zipContactBase(hasSubtitle bool) float64 {
+	return zipRenderBase(hasSubtitle) + float64(zipRenderWidth(hasSubtitle, true))
+}
+
+// zipContactWidth 会返回压缩包模式中合图阶段的百分比宽度（到整理段 90% 为止）。
+func zipContactWidth(hasSubtitle bool) int {
+	return 90 - int(zipContactBase(hasSubtitle))
 }
 
 // zipPrepBase 会返回压缩包模式中准备阶段的起始百分比。
@@ -276,12 +300,40 @@ func uploadRenderBase(hasSubtitle bool) float64 {
 	return 0
 }
 
-// uploadRenderWidth 会返回上传模式中渲染阶段的百分比宽度。
-func uploadRenderWidth(hasSubtitle bool) int {
+// uploadRenderWidth 会返回上传模式中渲染阶段的百分比宽度；勾选合图时给合图阶段留出区间。
+func uploadRenderWidth(hasSubtitle, contactSheet bool) int {
+	if contactSheet {
+		if hasSubtitle {
+			return 15
+		}
+		return 40
+	}
 	if hasSubtitle {
 		return 35
 	}
 	return 70
+}
+
+// uploadContactBase 会返回上传模式中合图阶段的起始百分比（渲染段结束处）。
+func uploadContactBase(hasSubtitle bool) float64 {
+	return uploadRenderBase(hasSubtitle) + float64(uploadRenderWidth(hasSubtitle, true))
+}
+
+// uploadContactWidth 会返回上传模式中合图阶段的百分比宽度（到上传段 70% 为止）。
+func uploadContactWidth(hasSubtitle bool) int {
+	return 70 - int(uploadContactBase(hasSubtitle))
+}
+
+// contactStageProgress 会把合图帧数进度换算为整体任务百分比快照。
+func contactStageProgress(marker *screenshotProgressMarker, base float64, width int, floor float64) *transport.TaskProgress {
+	total := maxInt(marker.total, 1)
+	current := clampInt(marker.current, 0, total)
+	percent := maxFloat(base+scaledProgress(current, total, width), floor)
+	detail := marker.detail
+	if detail == "" {
+		detail = "正在生成合图。"
+	}
+	return progressSnapshot(percent, "生成合图", detail, current, total, current < total)
 }
 
 // uploadPrepBase 会返回上传模式中准备阶段的起始百分比。

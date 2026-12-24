@@ -29,8 +29,8 @@ func buildInfoTaskProgress(kind, status string, entries []transport.LogEntry) *t
 }
 
 // buildScreenshotTaskProgress 会根据截图任务模式、状态和日志推导当前进度。
-func buildScreenshotTaskProgress(mode, status string, count int, entries []transport.LogEntry) *transport.TaskProgress {
-	running := estimateScreenshotTaskRunningProgress(mode, count, entries)
+func buildScreenshotTaskProgress(mode, status string, count int, contactSheet bool, entries []transport.LogEntry) *transport.TaskProgress {
+	running := estimateScreenshotTaskRunningProgress(mode, count, contactSheet, entries)
 	switch status {
 	case screenshotJobStatusSucceeded:
 		return progressSnapshot(100, "已完成", "任务执行完成。", 0, 0, false)

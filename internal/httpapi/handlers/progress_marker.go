@@ -22,6 +22,7 @@ type screenshotProgressState struct {
 	subtitleMarker      *screenshotProgressMarker
 	prepMarker          *screenshotProgressMarker
 	packageMarker       *screenshotProgressMarker
+	contactMarker       *screenshotProgressMarker
 	renderMarker        *screenshotProgressMarker
 	captureStarted      int
 	captureCompleted    int
@@ -78,6 +79,8 @@ func parseScreenshotProgressState(entries []transport.LogEntry) screenshotProgre
 					state.renderMarker = nil
 				case taskprogress.StagePackage:
 					state.packageMarker = updateScreenshotProgressMarkerStep(state.packageMarker, event.Current, event.Total, event.Detail, idx)
+				case taskprogress.StageContact:
+					state.contactMarker = updateScreenshotProgressMarkerStep(state.contactMarker, event.Current, event.Total, event.Detail, idx)
 				}
 			}
 			continue

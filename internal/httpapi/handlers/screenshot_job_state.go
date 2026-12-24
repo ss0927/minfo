@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	"minfo/internal/httpapi/transport"
@@ -12,6 +13,7 @@ import (
 func (j *screenshotJob) snapshot() transport.ScreenshotJobResponse {
 	j.mu.RLock()
 	count := j.count
+	contactSheet := j.contactSheet
 	if len(j.timestamps) > 0 {
 		count = len(j.timestamps)
 	}
@@ -36,7 +38,15 @@ func (j *screenshotJob) snapshot() transport.ScreenshotJobResponse {
 		entries = logger.Entries()
 		response.LogEntries = entries
 	}
-	response.Progress = buildScreenshotTaskProgress(response.Mode, response.Status, count, response.LogEntries)
+	response.Progress = buildScreenshotTaskProgress(response.Mode, response.Status, count, contactSheet, response.LogEntries)
+	if items, expiresAt := j.resultSnapshotFields(); items != nil {
+		response.ResultFiles = items
+		response.ResultExpiresAt = expiresAt
+		response.ResultZipURL = "/api/screenshot-jobs/" + j.id + "/result.zip"
+		j.mu.RLock()
+		response.ResultSourcePath = j.inputPath
+		j.mu.RUnlock()
+	}
 	return response
 }
 
@@ -107,6 +117,7 @@ func (j *screenshotJob) succeed(output, downloadURL string, linkItems []transpor
 		j.linkItems = nil
 		j.pngLossyFiles = nil
 		j.pngLossyIndexes = nil
+		j.discardResultLocked()
 		j.errMessage = "任务已取消。"
 		j.updatedAt = now
 		j.completedAt = now
@@ -137,6 +148,7 @@ func (j *screenshotJob) fail(err error) {
 		j.linkItems = nil
 		j.pngLossyFiles = nil
 		j.pngLossyIndexes = nil
+		j.discardResultLocked()
 		j.errMessage = "任务已取消。"
 		j.updatedAt = now
 		j.completedAt = now
@@ -149,6 +161,7 @@ func (j *screenshotJob) fail(err error) {
 	j.linkItems = nil
 	j.pngLossyFiles = nil
 	j.pngLossyIndexes = nil
+	j.discardResultLocked()
 	if err != nil {
 		j.errMessage = err.Error()
 	} else {
@@ -174,9 +187,22 @@ func (j *screenshotJob) finishCanceled() {
 	j.linkItems = nil
 	j.pngLossyFiles = nil
 	j.pngLossyIndexes = nil
+	j.discardResultLocked()
 	j.errMessage = "任务已取消。"
 	j.updatedAt = now
 	j.completedAt = now
+}
+
+// discardResultLocked 清除保留结果字段并异步删除保留目录；调用方须持有 j.mu 写锁。
+// 字段先清零，snapshot/结果接口立刻不再暴露，目录删除在后台完成即可。
+func (j *screenshotJob) discardResultLocked() {
+	dir := j.resultDir
+	j.resultDir = ""
+	j.resultFiles = nil
+	j.resultExpiresAt = time.Time{}
+	if dir != "" {
+		go os.RemoveAll(dir)
+	}
 }
 
 // isCancellationRequested 会判断当前任务是否已经收到了取消请求。

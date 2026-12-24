@@ -1,5 +1,7 @@
 const STORAGE_KEY = "minfo:webui:state:v1";
 const ACTIVE_TASK_STORAGE_KEY = "minfo:webui:active-task:v1";
+const LAST_RESULT_STORAGE_KEY = "minfo:webui:last-zip-result:v1";
+const LAST_TASK_RESULT_STORAGE_KEY = "minfo:webui:last-task-result:v1";
 const DEFAULT_STATE = {
     path: "",
     browserDir: "",
@@ -82,6 +84,43 @@ export function saveActiveTask(task) {
     } catch {}
 }
 
+export function loadLastZipResult() {
+    if (!isStorageAvailable()) {
+        return null;
+    }
+    try {
+        const raw = window.localStorage.getItem(LAST_RESULT_STORAGE_KEY);
+        if (!raw) {
+            return null;
+        }
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed.jobId !== "string" || parsed.jobId.trim() === "") {
+            return null;
+        }
+        return { jobId: parsed.jobId, finishedAt: Number(parsed.finishedAt) || 0, sourcePath: typeof parsed.sourcePath === "string" ? parsed.sourcePath : "" };
+    } catch {
+        return null;
+    }
+}
+
+export function saveLastZipResult(jobId, finishedAt, sourcePath = "") {
+    if (!isStorageAvailable()) {
+        return;
+    }
+    try {
+        window.localStorage.setItem(LAST_RESULT_STORAGE_KEY, JSON.stringify({ jobId, finishedAt, sourcePath }));
+    } catch {}
+}
+
+export function clearLastZipResult() {
+    if (!isStorageAvailable()) {
+        return;
+    }
+    try {
+        window.localStorage.removeItem(LAST_RESULT_STORAGE_KEY);
+    } catch {}
+}
+
 export function clearActiveTask() {
     if (!isStorageAvailable()) {
         return;
@@ -133,6 +172,9 @@ function normalizeActiveTask(value) {
         panel,
         jobId,
         logLabel,
+        sourcePath: typeof source.sourcePath === "string" ? source.sourcePath : "",
+        createdAt: Number(source.createdAt) || 0,
+        linkItems: Array.isArray(source.linkItems) ? source.linkItems.slice(0, 100) : [],
     };
 }
 
@@ -231,4 +273,56 @@ function normalizeTorrentPieceLength(value) {
 
 function isStorageAvailable() {
     return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+}
+
+// 通用「上次结果」记录：按功能 kind 分别保存（mediainfo/bdinfo/links/torrent），
+// 与下载截图的 last-zip-result 同模式（保留 1 小时，主动点击才显示）。
+const LAST_TASK_KINDS = ["mediainfo", "bdinfo", "links", "torrent"];
+
+export function loadLastTaskResults() {
+    if (!isStorageAvailable()) return {};
+    try {
+        const parsed = JSON.parse(window.localStorage.getItem(LAST_TASK_RESULT_STORAGE_KEY) || "null");
+        if (!parsed || typeof parsed !== "object") return {};
+        // 旧版单条记录迁移
+        const source = typeof parsed.jobId === "string" ? { [parsed.kind === "info" ? "mediainfo" : parsed.kind]: parsed } : parsed;
+        const records = {};
+        for (const kind of LAST_TASK_KINDS) {
+            const item = source[kind];
+            if (item && typeof item.jobId === "string" && item.jobId.trim() !== "") {
+                records[kind] = {
+                    kind,
+                    jobId: item.jobId,
+                    label: typeof item.label === "string" ? item.label : "",
+                    finishedAt: Number(item.finishedAt) || 0,
+                    sourcePath: typeof item.sourcePath === "string" ? item.sourcePath : "",
+                };
+            }
+        }
+        return records;
+    } catch {
+        return {};
+    }
+}
+
+export function saveLastTaskResult(record) {
+    if (!isStorageAvailable() || !LAST_TASK_KINDS.includes(record?.kind)) return;
+    try {
+        const records = loadLastTaskResults();
+        records[record.kind] = record;
+        window.localStorage.setItem(LAST_TASK_RESULT_STORAGE_KEY, JSON.stringify(records));
+    } catch {}
+}
+
+export function clearLastTaskResult(kind) {
+    if (!isStorageAvailable()) return;
+    try {
+        if (!kind) {
+            window.localStorage.removeItem(LAST_TASK_RESULT_STORAGE_KEY);
+            return;
+        }
+        const records = loadLastTaskResults();
+        delete records[kind];
+        window.localStorage.setItem(LAST_TASK_RESULT_STORAGE_KEY, JSON.stringify(records));
+    } catch {}
 }

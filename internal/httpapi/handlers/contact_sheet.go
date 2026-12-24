@@ -20,7 +20,7 @@ import (
 )
 
 // ContactSheetHandler 处理 POST /api/contact-sheet：
-// 表单参数 path（必填）、count（默认 20，1-40）、cols（默认 5）、thumb_width（默认 480）。
+// 表单参数 path（必填）、count（默认 20，1-40）、cols（默认 4）、thumb_width（默认 2560）。
 // 返回 image/jpeg 合图。
 func ContactSheetHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -37,7 +37,7 @@ func ContactSheetHandler(w http.ResponseWriter, r *http.Request) {
 
 	count := clampFormInt(r.FormValue("count"), 20, 1, 40)
 	cols := clampFormInt(r.FormValue("cols"), 4, 1, 10)
-	thumbWidth := clampFormInt(r.FormValue("thumb_width"), 1920, 160, 2560)
+	thumbWidth := clampFormInt(r.FormValue("thumb_width"), 2560, 160, 3840)
 	rows := (count + cols - 1) / cols
 
 	ctx, cancel := context.WithTimeout(r.Context(), config.RequestTimeout)
@@ -71,7 +71,7 @@ func ContactSheetHandler(w http.ResponseWriter, r *http.Request) {
 			"-ss", strconv.FormatFloat(pos, 'f', 3, 64),
 			"-i", inputPath,
 			"-frames:v", "1",
-			"-vf", fmt.Sprintf("setsar=1,scale=%d:-2:flags=lanczos", thumbWidth),
+			"-vf", fmt.Sprintf("setsar=1,scale=min(%d\\,iw):-2:flags=lanczos", thumbWidth),
 			out,
 		}
 		if outBytes, err := exec.CommandContext(ctx, "ffmpeg", args...).CombinedOutput(); err != nil {
@@ -97,6 +97,8 @@ func ContactSheetHandler(w http.ResponseWriter, r *http.Request) {
 			"合图拼接失败: "+strings.TrimSpace(string(outBytes)))
 		return
 	}
+	// 超 9MB 时逐档降质量重编码（最多 3 档）直到 ≤9MB，保留 yuvj444p。
+	shrinkStandaloneContactSheet(ctx, sheetPath)
 
 	base := filepath.Base(inputPath)
 	name := strings.TrimSuffix(base, filepath.Ext(base)) + "-contact-sheet.jpg"
@@ -104,6 +106,37 @@ func ContactSheetHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf("attachment; filename*=UTF-8''%s", urlPathEscape(name)))
 	http.ServeFile(w, r, sheetPath)
+}
+
+// shrinkStandaloneContactSheet 把超过 9MB 的单独合图逐档降质量重编码；失败保留当前文件。
+func shrinkStandaloneContactSheet(ctx context.Context, sheetPath string) {
+	info, err := os.Stat(sheetPath)
+	if err != nil || info.Size() <= 9*1024*1024 {
+		return
+	}
+	origPath := sheetPath + ".orig.jpg"
+	if err := os.Rename(sheetPath, origPath); err != nil {
+		return
+	}
+	defer os.Remove(origPath)
+	for _, quality := range []string{"4", "7", "10"} {
+		tmpSheet := sheetPath + ".tmp.jpg"
+		reArgs := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", origPath,
+			"-pix_fmt", "yuvj444p", "-q:v", quality, tmpSheet}
+		if _, err := exec.CommandContext(ctx, "ffmpeg", reArgs...).CombinedOutput(); err != nil {
+			_ = os.Remove(tmpSheet)
+			_ = os.Rename(origPath, sheetPath)
+			return
+		}
+		if err := os.Rename(tmpSheet, sheetPath); err != nil {
+			_ = os.Remove(tmpSheet)
+			_ = os.Rename(origPath, sheetPath)
+			return
+		}
+		if info, err := os.Stat(sheetPath); err == nil && info.Size() <= 9*1024*1024 {
+			return
+		}
+	}
 }
 
 func probeDuration(ctx context.Context, path string) (float64, error) {

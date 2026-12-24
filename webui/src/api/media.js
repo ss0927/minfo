@@ -30,7 +30,7 @@ export async function fetchInfoJob(jobId) {
     });
     const data = normalizeInfoJobPayload(await safeReadJSON(response));
     if (!response.ok || !data.ok) {
-        throw buildResponseError(data.error || "信息任务状态读取失败。", data);
+        throw buildResponseError(data.error || "信息任务状态读取失败。", data, response.status);
     }
     return data;
 }
@@ -80,7 +80,7 @@ export async function fetchScreenshotJob(jobId) {
     });
     const data = normalizeScreenshotJobPayload(await safeReadJSON(response));
     if (!response.ok || !data.ok) {
-        throw buildResponseError(data.error || "截图任务状态读取失败。", data);
+        throw buildResponseError(data.error || "截图任务状态读取失败。", data, response.status);
     }
     return data;
 }
@@ -152,7 +152,7 @@ export async function fetchTorrentJob(jobId) {
     });
     const data = normalizeTorrentJobPayload(await safeReadJSON(response));
     if (!response.ok || !data.ok) {
-        throw buildResponseError(data.error || "制种任务状态读取失败。", data);
+        throw buildResponseError(data.error || "制种任务状态读取失败。", data, response.status);
     }
     return data;
 }
@@ -210,8 +210,9 @@ async function safeReadJSON(response) {
     }
 }
 
-function buildResponseError(message, data = {}) {
+function buildResponseError(message, data = {}, status = 0) {
     const error = new Error(message);
+    error.status = status;
     if (typeof data.logs === "string" && data.logs.trim() !== "") {
         error.logs = data.logs;
     }
@@ -298,6 +299,10 @@ function normalizeScreenshotJobPayload(data = {}) {
         progress: normalizeTaskProgress(data.progress),
         linkItems: normalizeLinkItems(data.link_items),
         pngLossyFiles: Array.isArray(data.png_lossy_files) ? data.png_lossy_files.filter((item) => typeof item === "string" && item.trim() !== "") : [],
+        resultFiles: normalizeResultFiles(data.result_files),
+        resultExpiresAt: Number(data.result_expires_at) || 0,
+        resultZipURL: typeof data.result_zip_url === "string" ? data.result_zip_url : "",
+        resultSourcePath: typeof data.result_source_path === "string" ? data.result_source_path : "",
         pngLossyIndexes: Array.isArray(data.png_lossy_indexes)
             ? data.png_lossy_indexes
                 .map((item) => Number.parseInt(`${item}`, 10))
@@ -374,4 +379,28 @@ function normalizeTaskProgress(progress) {
         total,
         indeterminate,
     };
+}
+
+
+function normalizeResultFiles(value) {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+    return value
+        .filter((item) => item && typeof item.preview_url === "string" && item.preview_url !== "")
+        .map((item) => ({
+            filename: typeof item.filename === "string" ? item.filename : "",
+            size: Number(item.size) || 0,
+            previewUrl: item.preview_url,
+            downloadUrl: typeof item.download_url === "string" ? item.download_url : item.preview_url,
+        }));
+}
+
+export async function clearScreenshotResult(jobId) {
+    try {
+        await fetch(`/api/screenshot-jobs/${encodeURIComponent(jobId)}/result`, {
+            method: "DELETE",
+            cache: "no-store",
+        });
+    } catch {}
 }

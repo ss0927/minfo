@@ -9,17 +9,17 @@ import (
 )
 
 // generateScreenshotZip 运行截图流程并将输出文件打包成 ZIP 数据。
-func generateScreenshotZip(ctx context.Context, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, contactSheet bool, onLog screenshot.LogHandler) ([]byte, string, error) {
+func generateScreenshotZip(ctx context.Context, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode string, count int, contactSheet bool, onLog screenshot.LogHandler) ([]byte, []string, string, error) {
 	result, err := screenshot.RunScreenshotsWithLiveLogs(ctx, path, tempDir, variant, subtitleMode, hdrProcessor, sizeMode, count, contactSheet, onLog)
 	if err != nil {
-		return nil, result.Logs, err
+		return nil, nil, result.Logs, err
 	}
 
 	screenshotprogress.EmitStepLog(onLog, "整理", 2, 4, "正在压缩截图文件。")
 	zipBytes, err := screenshotdelivery.ZipFiles(result.Files)
 	if err != nil {
-		return nil, result.Logs, err
+		return nil, nil, result.Logs, err
 	}
 	screenshotprogress.EmitStepLog(onLog, "整理", 3, 4, "截图压缩包已生成。")
-	return zipBytes, result.Logs, nil
+	return zipBytes, result.Files, result.Logs, nil
 }

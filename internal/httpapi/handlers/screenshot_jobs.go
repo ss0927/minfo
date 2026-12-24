@@ -41,6 +41,16 @@ func ScreenshotJobsHandler(w http.ResponseWriter, r *http.Request) {
 
 // ScreenshotJobHandler 返回截图后台任务当前状态，或处理对已有任务的取消请求。
 func ScreenshotJobHandler(w http.ResponseWriter, r *http.Request) {
+	if rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/screenshot-jobs/"), "/"); strings.Contains(rest, "/") {
+		parts := strings.SplitN(rest, "/", 2)
+		job, ok := getScreenshotJob(parts[0])
+		if !ok {
+			writeScreenshotJobError(w, http.StatusNotFound, "job not found")
+			return
+		}
+		handleScreenshotResult(w, r, job, parts[1])
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		handleScreenshotJobGet(w, r)

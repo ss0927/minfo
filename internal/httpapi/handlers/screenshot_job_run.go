@@ -24,6 +24,12 @@ func (j *screenshotJob) run() {
 		}
 	}()
 
+	if !acquireJobSlot(j.taskContext) {
+		j.finishCanceled()
+		return
+	}
+	defer releaseJobSlot()
+
 	if !j.beginRun() {
 		if j.isCancellationRequested() {
 			j.finishCanceled()
@@ -88,10 +94,13 @@ func (j *screenshotJob) run() {
 		}
 		j.succeed(result.Output, "", buildTransportImageLinkItems(result.Items), result.LossyPNGFiles, result.LossyPNGIndexes)
 	default:
-		downloadURL, _, err := prepareScreenshotZipDownload(ctx, j.inputPath, tempDir, j.variant, j.subtitleMode, j.hdrProcessor, j.sizeMode, j.count, j.contactSheet, j.logger.LogLine)
+		downloadURL, files, _, err := prepareScreenshotZipDownload(ctx, j.inputPath, tempDir, j.variant, j.subtitleMode, j.hdrProcessor, j.sizeMode, j.count, j.contactSheet, j.logger.LogLine)
 		if err != nil {
 			j.fail(err)
 			return
+		}
+		if !j.isCancellationRequested() {
+			j.retainScreenshotResult(files)
 		}
 		j.succeed("", downloadURL, nil, nil, nil)
 	}

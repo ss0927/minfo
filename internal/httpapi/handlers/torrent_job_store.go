@@ -19,7 +19,7 @@ const (
 	torrentJobStatusSucceeded = "succeeded"
 	torrentJobStatusFailed    = "failed"
 	torrentJobStatusCanceled  = "canceled"
-	torrentJobTTL             = 30 * time.Minute
+	torrentJobTTL             = 65 * time.Minute // 覆盖结果保留 1 小时
 )
 
 var torrentJobs = struct {

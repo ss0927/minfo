@@ -15,6 +15,7 @@ const (
 	StageCaptureDone  = "截图完成"
 	StagePackage      = "整理"
 	StageUpload       = "上传"
+	StageContact      = "合图"
 )
 
 // Kind 表示一条进度日志的载荷类型。

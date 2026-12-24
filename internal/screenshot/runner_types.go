@@ -18,6 +18,8 @@ type screenshotRunner struct {
 	hdrProcessor     string
 	sizeMode         string
 	allowLossyPNG    bool
+	// skipPNGCompression 为 true 时跳过 oxipng/pngquant（合图中间帧最终拼 JPG，优化无意义）。
+	skipPNGCompression bool
 	requested        []float64
 	settings         screenshotruntime.VariantSettings
 	tools            screenshotruntime.Toolchain

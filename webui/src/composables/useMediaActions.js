@@ -1,8 +1,9 @@
-import { computed, ref, watch } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import {
     cancelInfoJob,
     cancelScreenshotJob,
     cancelTorrentJob,
+    clearScreenshotResult,
     createInfoJob,
     createScreenshotJob,
     createTorrentJob,
@@ -12,7 +13,7 @@ import {
     fetchTorrentJob,
     startPreparedDownload,
 } from "../api/media";
-import { clearActiveTask, loadActiveTask, saveActiveTask } from "../utils/storage";
+import { clearActiveTask, clearLastTaskResult, clearLastZipResult, loadActiveTask, loadLastTaskResults, loadLastZipResult, saveActiveTask, saveLastTaskResult, saveLastZipResult } from "../utils/storage";
 import { buildBBCodeText, buildCopyText, buildLinkText, copyText, extractDirectLinks, mergeOutputLinks } from "../utils/output";
 
 export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode, screenshotHDRProcessor, screenshotSizeMode, screenshotCount, pixhostDomain, uploadProxyURL, hasInput, contactSheet) {
@@ -28,6 +29,40 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
     const stoppingAction = ref("");
     const linkStatusText = ref("");
     const copyOutputStatus = ref("");
+    const resultItems = ref([]);
+    const resultZipURL = ref("");
+    const resultFinishedAt = ref(0);
+    const resultExpired = ref(false);
+    const resultJobId = ref("");
+    const resultSourcePath = ref("");
+    const resultPanelVisible = ref(false);
+    const downloadChoiceOpen = ref(false);
+    const lastTaskRecords = ref({}); // kind -> 上次结果记录；按钮仅当源路径与当前选中视频匹配时显示
+    // 上次结果保留 1 小时；now 每 30 秒刷新，过期按钮实时消失，不等刷新页面。
+    const RESULT_TTL_MS = 60 * 60 * 1000;
+    const now = ref(Date.now());
+    const nowTimer = setInterval(() => {
+        now.value = Date.now();
+    }, 30 * 1000);
+    onUnmounted(() => clearInterval(nowTimer));
+    const isResultFresh = (finishedAt) => finishedAt > 0 && now.value - finishedAt < RESULT_TTL_MS;
+    const lastTaskHints = computed(() => {
+        const hints = {};
+        for (const [kind, record] of Object.entries(lastTaskRecords.value)) {
+            if (isResultFresh(record.finishedAt) && sameMediaPath(record.sourcePath, path.value)) {
+                hints[kind] = { label: record.label, finishedAt: record.finishedAt };
+            }
+        }
+        if (showRetainedHint.value) {
+            hints.screenshot = { label: "截图", finishedAt: resultFinishedAt.value };
+        }
+        return hints;
+    });
+    const showRetainedHint = computed(() => hasRetainedResult.value && isResultFresh(resultFinishedAt.value) && sameMediaPath(resultSourcePath.value, path.value));
+    const lastTaskResultCache = {}; // {record, job} 点击查看时填回面板
+    const sessionCompletedTaskJobIds = new Set(); // 本次会话刚完成的结果已在面板显示，不再弹提示条
+    const hasRetainedResult = computed(() => resultItems.value.length > 0 && !resultExpired.value);
+    const showResultPanel = computed(() => resultPanelVisible.value && (resultItems.value.length > 0 || resultExpired.value));
     const copyLinksStatus = ref("");
     const copyBBCodeStatus = ref("");
     const noticeText = ref("");
@@ -156,9 +191,31 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
 
     const waitForAsyncJob = async (fetchJob, jobId, label, onProgress) => {
         let printedLogCount = 0;
+        let failureStartedAt = 0;
+        let consecutiveFailures = 0;
 
         for (;;) {
-            const job = await fetchJob(jobId);
+            let job;
+            try {
+                job = await fetchJob(jobId);
+                failureStartedAt = 0;
+                consecutiveFailures = 0;
+            } catch (err) {
+                // 404 = 任务已不存在/过期，放弃；其余（熄屏、切后台、网络抖动）
+                // 退避重试，回到前台后自动续上，最长容忍 30 分钟。
+                if (err?.status === 404) {
+                    throw err;
+                }
+                if (failureStartedAt === 0) {
+                    failureStartedAt = Date.now();
+                }
+                if (Date.now() - failureStartedAt > 30 * 60 * 1000) {
+                    throw err;
+                }
+                consecutiveFailures += 1;
+                await sleep(Math.min(1000 * 2 ** consecutiveFailures, 5000));
+                continue;
+            }
             const currentLogEntries = Array.isArray(job.logEntries) ? job.logEntries : [];
             if (currentLogEntries.length > printedLogCount) {
                 logConsoleLogs(label, "", currentLogEntries.slice(printedLogCount));
@@ -286,6 +343,8 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
             panel: "output",
             jobId,
             logLabel: action || label.toLowerCase(),
+            sourcePath: path.value.trim(),
+            createdAt: Date.now(),
         };
 
         try {
@@ -308,9 +367,12 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
             });
 
             clearPersistedActiveTask();
+            sessionCompletedTaskJobIds.add(trackedTask.jobId); saveLastTaskResult({ kind: action === "bdinfo" ? "bdinfo" : "mediainfo", jobId: trackedTask.jobId, label, finishedAt: Date.now(), sourcePath: path.value.trim() });
             setOutputText(result.output || "没有输出。");
         } catch (err) {
-            clearPersistedActiveTask();
+            if (err?.terminal || err?.status === 404) {
+                clearPersistedActiveTask();
+            }
             logTaskError(baseTask.logLabel, err);
 
             if (err?.canceled) {
@@ -320,6 +382,10 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
                 return;
             }
 
+            if (!err?.terminal && err?.status !== 404) {
+                showNotice("连接中断，任务仍在服务器运行，回到页面会自动恢复。");
+                return;
+            }
             clearOutputState();
             hidePanels();
             showNotice(resolveTaskErrorMessage(err, `${label} 任务已失效，请重新发起。`));
@@ -336,6 +402,8 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
             panel: "output",
             jobId,
             logLabel: "screenshots download",
+            sourcePath: path.value.trim(),
+            createdAt: Date.now(),
         };
 
         try {
@@ -366,10 +434,13 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
             }
 
             clearPersistedActiveTask();
+            applyScreenshotResult(trackedTask.jobId, result);
             startPreparedDownload(new URL(result.downloadURL, window.location.origin).toString());
             setOutputText(jobId === "" ? "截图已生成。" : "截图已生成，正在恢复下载。");
         } catch (err) {
-            clearPersistedActiveTask();
+            if (err?.terminal || err?.status === 404) {
+                clearPersistedActiveTask();
+            }
             logTaskError(baseTask.logLabel, err);
 
             if (err?.canceled) {
@@ -379,6 +450,10 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
                 return;
             }
 
+            if (!err?.terminal && err?.status !== 404) {
+                showNotice("连接中断，任务仍在服务器运行，回到页面会自动恢复。");
+                return;
+            }
             clearOutputState();
             hidePanels();
             showNotice(resolveTaskErrorMessage(err, "截图任务已失效，请重新发起。"));
@@ -388,17 +463,20 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
         }
     };
 
-    const runLinkTask = async ({ action, jobId = "", variant = "", count = 0, timestamps = [], replaceItemId = "" } = {}) => {
+    const runLinkTask = async ({ action, jobId = "", variant = "", count = 0, timestamps = [], replaceItemId = "", savedLinkItems = null } = {}) => {
         const previousStatusText = linkStatusText.value;
         const isAppend = action === "append-links";
         const isReplace = action === "rerender-jpg";
-        const baseLinkItems = isAppend || isReplace ? linkItems.value.map((item) => ({ ...item })) : [];
+        const baseLinkItems = isAppend || isReplace ? (Array.isArray(savedLinkItems) && savedLinkItems.length > 0 ? savedLinkItems : linkItems.value.map((item) => ({ ...item }))) : [];
         const baseTask = {
             jobType: "screenshot",
             action,
             panel: "links",
             jobId,
             logLabel: isReplace ? "screenshots rerender jpg" : "screenshots upload",
+            sourcePath: path.value.trim(),
+            createdAt: Date.now(),
+            linkItems: baseLinkItems,
         };
 
         try {
@@ -437,9 +515,12 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
             });
 
             clearPersistedActiveTask();
+            sessionCompletedTaskJobIds.add(trackedTask.jobId); saveLastTaskResult({ kind: "links", jobId: trackedTask.jobId, label: "图床链接", finishedAt: Date.now(), sourcePath: path.value.trim() });
             applyLinkResult(action, result.output || "", result, baseLinkItems, replaceItemId);
         } catch (err) {
-            clearPersistedActiveTask();
+            if (err?.terminal || err?.status === 404) {
+                clearPersistedActiveTask();
+            }
             logTaskError(baseTask.logLabel, err);
 
             if (err?.canceled) {
@@ -454,6 +535,10 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
                 return;
             }
 
+            if (!err?.terminal && err?.status !== 404) {
+                showNotice("连接中断，任务仍在服务器运行，回到页面会自动恢复。");
+                return;
+            }
             clearLinkState();
             hidePanels();
             showNotice(resolveTaskErrorMessage(err, "图床任务已失效，请重新发起。"));
@@ -470,6 +555,8 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
             panel: "output",
             jobId,
             logLabel: "torrent create",
+            sourcePath: path.value.trim(),
+            createdAt: Date.now(),
         };
 
         try {
@@ -500,12 +587,15 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
             }
 
             clearPersistedActiveTask();
+            sessionCompletedTaskJobIds.add(trackedTask.jobId); saveLastTaskResult({ kind: "torrent", jobId: trackedTask.jobId, label: "种子文件", finishedAt: Date.now(), sourcePath: path.value.trim() });
             startPreparedDownload(new URL(result.downloadURL, window.location.origin).toString());
             setOutputText(jobId === "" ? "种子已生成。" : "种子已生成，正在恢复下载。");
             showNotice("种子已开始下载。", "success");
             return true;
         } catch (err) {
-            clearPersistedActiveTask();
+            if (err?.terminal || err?.status === 404) {
+                clearPersistedActiveTask();
+            }
             logTaskError(baseTask.logLabel, err);
 
             if (err?.canceled) {
@@ -515,6 +605,10 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
                 return false;
             }
 
+            if (!err?.terminal && err?.status !== 404) {
+                showNotice("连接中断，任务仍在服务器运行，回到页面会自动恢复。");
+                return false;
+            }
             clearOutputState();
             hidePanels();
             showNotice(resolveTaskErrorMessage(err, "制种任务已失效，请重新发起。"));
@@ -534,12 +628,68 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
         await runInfoTask({ label, fields, action });
     };
 
+    // 路径宽容匹配：规范化后相等，或「记录=文件、当前=其所在文件夹」单向父目录匹配，
+    // 或文件夹名与文件主名一致（如 SSIS-985/SSIS-985.mp4）。
+    // 反向（记录=文件夹、当前=文件夹内任意文件）不匹配，避免同文件夹不同文件误判。
+    // 约定参数顺序：a=记录路径，b=当前选中路径。
+    const normalizeMediaPath = (value) =>
+        String(value || "")
+            .trim()
+            .replace(/\\/g, "/")
+            .replace(/\/{2,}/g, "/")
+            .replace(/\/+$/, "");
+    const sameMediaPath = (a, b) => {
+        const left = normalizeMediaPath(a);
+        const right = normalizeMediaPath(b);
+        if (left === "" || right === "") return false;
+        if (left === right) return true;
+        const base = (p) => p.split("/").filter(Boolean).pop() || "";
+        const parent = (p) => p.split("/").slice(0, -1).join("/");
+        // 只认直接父目录关系：一方是另一方的直接父文件夹
+        if (parent(left) === right) {
+            // 记录=文件、当前=其文件夹：正常情况（上次选文件、这次选文件夹）
+            return true;
+        }
+        if (parent(right) === left) {
+            // 记录=文件夹、当前=文件夹内文件：仅文件夹名与文件主名一致才算同一媒体，
+            // 如记录 SSIS-985、当前 SSIS-985/SSIS-985.mp4；同文件夹其他文件不匹配。
+            const folderName = base(left);
+            const fileStem = base(right).replace(/\.[^.]+$/, "");
+            return folderName !== "" && folderName === fileStem;
+        }
+        return false;
+    };
+
     const downloadShots = async () => {
         if (!hasInput.value) {
             showNotice("请先选择媒体路径。");
             return;
         }
+        if (hasRetainedResult.value && sameMediaPath(resultSourcePath.value, path.value)) {
+            if (Date.now() - resultFinishedAt.value < RESULT_TTL_MS) {
+                downloadChoiceOpen.value = true;
+                return;
+            }
+            // 已过 1 小时保留期：不弹「之前的截图还在」，直接重新截图。
+            resultExpired.value = true;
+            resultPanelVisible.value = false;
+        }
         await runDownloadTask();
+    };
+
+    const viewRetainedResult = () => {
+        downloadChoiceOpen.value = false;
+        resultPanelVisible.value = true;
+    };
+
+    const reshootRetainedResult = async () => {
+        downloadChoiceOpen.value = false;
+        resultPanelVisible.value = false;
+        await runDownloadTask();
+    };
+
+    const cancelDownloadChoice = () => {
+        downloadChoiceOpen.value = false;
     };
 
     const outputShotLinks = async () => {
@@ -612,11 +762,161 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
         }
     };
 
+    const applyScreenshotResult = (jobId, result) => {
+        const items = Array.isArray(result?.resultFiles) ? result.resultFiles : [];
+        if (items.length === 0) {
+            return;
+        }
+        resultItems.value = items;
+        resultZipURL.value = result.resultZipURL || "";
+        resultJobId.value = jobId;
+        resultSourcePath.value = result.resultSourcePath || path.value.trim();
+        resultFinishedAt.value = Date.now();
+        resultExpired.value = false;
+        resultPanelVisible.value = true;
+        saveLastZipResult(jobId, resultFinishedAt.value, resultSourcePath.value);
+    };
+
+    const clearScreenshotResultPanel = () => {
+        if (resultJobId.value !== "") {
+            void clearScreenshotResult(resultJobId.value);
+        }
+        resultItems.value = [];
+        resultZipURL.value = "";
+        resultJobId.value = "";
+        resultSourcePath.value = "";
+        resultFinishedAt.value = 0;
+        resultExpired.value = false;
+        resultPanelVisible.value = false;
+        clearLastZipResult();
+    };
+
+    const restoreLastScreenshotResult = async () => {
+        if (resultItems.value.length > 0) {
+            return;
+        }
+        const saved = loadLastZipResult();
+        if (!saved) {
+            return;
+        }
+        try {
+            const job = await fetchScreenshotJob(saved.jobId);
+            if (Array.isArray(job.resultFiles) && job.resultFiles.length > 0) {
+                resultItems.value = job.resultFiles;
+                resultZipURL.value = job.resultZipURL || "";
+                resultJobId.value = saved.jobId;
+                resultSourcePath.value = job.resultSourcePath || saved.sourcePath || "";
+                resultFinishedAt.value = saved.finishedAt;
+                resultExpired.value = false;
+                resultPanelVisible.value = false;
+                return;
+            }
+            if (job.status === "succeeded") {
+                // 任务还在但结果文件已清掉/过期：真过期。
+                const expired = new Error("result expired");
+                expired.status = 404;
+                throw expired;
+            }
+            // 任务未成功结束（如仍在跑）：保留记录，待下次恢复时重试。
+            resultSourcePath.value = saved.sourcePath || "";
+            resultJobId.value = saved.jobId;
+            resultFinishedAt.value = saved.finishedAt;
+        } catch (err) {
+            if (err?.status === 404) {
+                // 真过期：清掉本地记录，面板显示已过期。
+                clearLastZipResult();
+                resultItems.value = [];
+                resultZipURL.value = "";
+                resultJobId.value = saved.jobId;
+                resultSourcePath.value = saved.sourcePath || "";
+                resultFinishedAt.value = saved.finishedAt;
+                resultExpired.value = true;
+                resultPanelVisible.value = false;
+                return;
+            }
+            // 网络错误等临时失败：保留本地记录与 sourcePath，不误判过期，
+            // 切回页面（visibilitychange）或刷新时会再次尝试恢复。
+            resultJobId.value = saved.jobId;
+            resultSourcePath.value = saved.sourcePath || "";
+            resultFinishedAt.value = saved.finishedAt;
+            resultExpired.value = false;
+            resultPanelVisible.value = false;
+        }
+    };
+
+    const restoreLastTaskResult = async () => {
+        if (busy.value) {
+            return;
+        }
+        const saved = loadLastTaskResults();
+        for (const [kind, record] of Object.entries(saved)) {
+            if (lastTaskRecords.value[kind] || sessionCompletedTaskJobIds.has(record.jobId)) {
+                continue;
+            }
+            if (Date.now() - record.finishedAt > 60 * 60 * 1000) {
+                clearLastTaskResult(kind);
+                continue;
+            }
+            try {
+                const job = kind === "mediainfo" || kind === "bdinfo"
+                    ? await fetchInfoJob(record.jobId)
+                    : kind === "torrent"
+                        ? await fetchTorrentJob(record.jobId)
+                        : await fetchScreenshotJob(record.jobId);
+                if (job.status !== "succeeded") {
+                    continue;
+                }
+                lastTaskResultCache[kind] = { record, job };
+                lastTaskRecords.value = { ...lastTaskRecords.value, [kind]: record };
+            } catch (err) {
+                if (err?.status === 404) {
+                    clearLastTaskResult(kind);
+                }
+            }
+        }
+    };
+
+    const viewLastTaskResult = (kind) => {
+        if (kind === "screenshot") {
+            viewRetainedResult();
+            return;
+        }
+        const cached = lastTaskResultCache[kind];
+        if (!cached) {
+            return;
+        }
+        const { job } = cached;
+        if (kind === "mediainfo" || kind === "bdinfo") {
+            activateOutputPanel();
+            setOutputText(job.output || "没有输出。");
+        } else if (kind === "links") {
+            activateImageLinksPanel(true);
+            applyLinkResult("output-links", job.output || "", job, [], "");
+        } else if (kind === "torrent" && typeof job.downloadURL === "string" && job.downloadURL.trim() !== "") {
+            activateOutputPanel();
+            startPreparedDownload(new URL(job.downloadURL, window.location.origin).toString());
+            setOutputText("种子已生成，正在下载。");
+        }
+    };
+
+    let resumingPersistedTask = false;
     const resumePersistedTask = async () => {
+        if (resumingPersistedTask || busy.value) {
+            return;
+        }
         const persistedTask = loadActiveTask();
         if (!persistedTask) {
             return;
         }
+        resumingPersistedTask = true;
+        try {
+            await resumePersistedTaskInner(persistedTask);
+        } finally {
+            resumingPersistedTask = false;
+        }
+    };
+
+    const resumePersistedTaskInner = async (persistedTask) => {
 
         switch (persistedTask.action) {
             case "mediainfo":
@@ -632,10 +932,10 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
                 await runLinkTask({ action: "output-links", jobId: persistedTask.jobId });
                 return;
             case "append-links":
-                await runLinkTask({ action: "append-links", jobId: persistedTask.jobId });
+                await runLinkTask({ action: "append-links", jobId: persistedTask.jobId, savedLinkItems: persistedTask.linkItems });
                 return;
             case "rerender-jpg":
-                await runLinkTask({ action: "rerender-jpg", jobId: persistedTask.jobId });
+                await runLinkTask({ action: "rerender-jpg", jobId: persistedTask.jobId, savedLinkItems: persistedTask.linkItems });
                 return;
             case "make-torrent":
                 await runTorrentTask({ jobId: persistedTask.jobId });
@@ -774,7 +1074,25 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
         setLinkStatusText(`已移除 1 条图床链接，当前共 ${nextItems.length} 条。`);
     };
 
-    void resumePersistedTask();
+    void (async () => {
+        await resumePersistedTask();
+        await restoreLastScreenshotResult();
+        await restoreLastTaskResult();
+    })();
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState !== "visible") {
+                return;
+            }
+            // 熄屏/切后台回来：有进行中任务则恢复轮询并显示结果；
+            // 轮询还在跑时 busy 为 true，resume 内部会跳过，不重复。
+            void (async () => {
+                await resumePersistedTask();
+                await restoreLastScreenshotResult();
+                await restoreLastTaskResult();
+            })();
+        });
+    }
 
     return {
         outputText,
@@ -792,6 +1110,19 @@ export function useMediaActions(path, screenshotVariant, screenshotSubtitleMode,
         statusMessage,
         showOutputPanel,
         showImageLinksPanel,
+        resultItems,
+        resultZipURL,
+        resultFinishedAt,
+        resultExpired,
+        showResultPanel,
+        hasRetainedResult,
+        downloadChoiceOpen,
+        viewRetainedResult,
+        reshootRetainedResult,
+        cancelDownloadChoice,
+        clearScreenshotResultPanel,
+        lastTaskHints,
+        viewLastTaskResult,
         runInfo,
         downloadShots,
         outputShotLinks,
@@ -1100,6 +1431,7 @@ function buildAsyncJobError(job = {}) {
     const canceled = job?.status === "canceled";
     const error = new Error(job?.error || (canceled ? "任务已取消。" : "任务失败。"));
     error.canceled = canceled;
+    error.terminal = true;
     if (typeof job?.logs === "string" && job.logs.trim() !== "") {
         error.logs = job.logs;
     }

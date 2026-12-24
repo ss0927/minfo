@@ -12,6 +12,7 @@ import (
 
 // NewHandler 组装 API 路由、静态文件服务和鉴权中间件，返回应用的统一入口 Handler。
 func NewHandler(assets fs.FS) http.Handler {
+	handlers.StartScreenshotResultCleanup()
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(assets)))
 	mux.HandleFunc("/api/mediainfo", handlers.MediaInfoHandler())
